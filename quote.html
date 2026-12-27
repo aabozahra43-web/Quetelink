@@ -232,7 +232,8 @@
       }
 
       // Fire and forget: the database only changes "sent" to "viewed", and skips owners.
-      sb.rpc("mark_document_viewed", { p_slug: slug }).catch(() => {});
+      Promise.resolve(sb.rpc("mark_document_viewed", { p_slug: slug })).catch(() => {});
+
 
       render(doc);
 
