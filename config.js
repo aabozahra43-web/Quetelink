@@ -5,7 +5,7 @@
 // =========================================================
 
 // Supabase: Project Settings > API
-export const SUPABASE_URL = "https://mawspfpcpcjkykbxmsn.supabase.co";
+export const SUPABASE_URL = "https://mawspfpcpcjkykbxnmsn.supabase.co";
 export const SUPABASE_ANON_KEY = "sb_publishable_Vj4glLgGR-T4maExEMP-pg_8pmnQyLG";
 
 // Branding
