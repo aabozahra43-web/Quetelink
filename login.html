@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Log In · QuoteLink</title>
+  <meta name="description" content="Log in or create a free QuoteLink account.">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app-nav"></div>
+
+  <main class="auth-wrap">
+    <div class="auth-card">
+      <div class="segmented" role="tablist">
+        <button type="button" id="tab-login" role="tab" class="is-active">Log In</button>
+        <button type="button" id="tab-signup" role="tab">Sign Up</button>
+      </div>
+
+      <form id="auth-form" novalidate>
+        <div class="field" id="business-field" hidden>
+          <label class="label" for="business">Business name</label>
+          <input class="input" id="business" autocomplete="organization" placeholder="e.g. Summit Comfort HVAC">
+        </div>
+
+        <div class="field">
+          <label class="label" for="email">Email</label>
+          <input class="input" id="email" type="email" required autocomplete="email">
+        </div>
+
+        <div class="field">
+          <label class="label" for="password">Password</label>
+          <input class="input" id="password" type="password" minlength="8" required autocomplete="current-password">
+          <span class="help">At least 8 characters.</span>
+        </div>
+
+        <p class="form-error" id="form-error" role="alert"></p>
+        <button class="btn btn-primary btn-block btn-lg" id="submit-btn" type="submit">Log In</button>
+      </form>
+
+      <p class="small muted text-center mt-4"><a href="#" id="switch-link"></a></p>
+    </div>
+  </main>
+
+  <div id="app-footer"></div>
+
+  <script type="module">
+    import { sb, renderNavbar, renderFooter, $ } from "./lib.js";
+
+    let mode = new URLSearchParams(location.search).get("mode") === "signup" ? "signup" : "login";
+
+    function setMode(next) {
+      mode = next;
+      const signup = mode === "signup";
+      $("#tab-login").classList.toggle("is-active", !signup);
+      $("#tab-signup").classList.toggle("is-active", signup);
+      $("#business-field").hidden = !signup;
+      $("#submit-btn").textContent = signup ? "Create Free Account" : "Log In";
+      $("#switch-link").textContent = signup
+        ? "Already have an account? Log in"
+        : "Not set up yet? Create a free account";
+      $("#password").setAttribute("autocomplete", signup ? "new-password" : "current-password");
+      $("#form-error").className = "form-error";
+      $("#form-error").textContent = "";
+    }
+
+    function friendly(message) {
+      if (/invalid login credentials/i.test(message)) return "Email or password is incorrect.";
+      if (/already registered/i.test(message)) return "An account with this email already exists. Try logging in.";
+      return message;
+    }
+
+    async function submit(e) {
+      e.preventDefault();
+      const err = $("#form-error");
+      err.className = "form-error";
+      err.textContent = "";
+
+      const email = $("#email").value.trim();
+      const password = $("#password").value;
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        err.textContent = "Enter a valid email address.";
+        return;
+      }
+      if (password.length < 8) {
+        err.textContent = "Password must be at least 8 characters.";
+        return;
+      }
+
+      const btn = $("#submit-btn");
+      btn.disabled = true;
+      try {
+        if (mode === "signup") {
+          const { data, error } = await sb.auth.signUp({
+            email,
+            password,
+            options: { data: { business_name: $("#business").value.trim() } },
+          });
+          if (error) throw error;
+          if (data.session) {
+            location.href = "dashboard.html";
+          } else {
+            err.className = "form-success";
+            err.textContent = "Check your email to confirm your account, then log in.";
+          }
+        } else {
+          const { error } = await sb.auth.signInWithPassword({ email, password });
+          if (error) throw error;
+          location.href = "dashboard.html";
+        }
+      } catch (ex) {
+        err.textContent = friendly(ex.message);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function main() {
+      await renderNavbar("login.html");
+      renderFooter();
+
+      const { data: { session } } = await sb.auth.getSession();
+      if (session) {
+        location.replace("dashboard.html");
+        return;
+      }
+
+      setMode(mode);
+      $("#tab-login").addEventListener("click", () => setMode("login"));
+      $("#tab-signup").addEventListener("click", () => setMode("signup"));
+      $("#switch-link").addEventListener("click", (e) => {
+        e.preventDefault();
+        setMode(mode === "login" ? "signup" : "login");
+      });
+      $("#auth-form").addEventListener("submit", submit);
+    }
+
+    main();
+  </script>
+</body>
+</html>

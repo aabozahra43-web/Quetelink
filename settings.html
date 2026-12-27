@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Settings · QuoteLink</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app-nav"></div>
+
+  <main class="container section-tight" style="max-width:860px">
+    <div class="page-header">
+      <h1>Company settings</h1>
+      <a class="btn btn-secondary" href="dashboard.html">← Dashboard</a>
+    </div>
+
+    <section class="license-card mb-4" id="license-card"></section>
+
+    <form id="settings-form" class="card" novalidate>
+      <div class="card-header"><h2 class="card-title">Business details</h2></div>
+      <div class="form-grid">
+        <div class="field">
+          <label class="label" for="business_name">Business name</label>
+          <input class="input" id="business_name" autocomplete="organization">
+        </div>
+        <div class="field">
+          <label class="label" for="logo_url">Logo URL</label>
+          <div class="flex items-center gap-3">
+            <div class="logo-preview" id="logo-preview" aria-hidden="true"></div>
+            <input class="input" id="logo_url" type="url" placeholder="https://…/logo.png">
+          </div>
+          <span class="help">Leave empty to show your initials.</span>
+        </div>
+        <div class="field">
+          <label class="label" for="email">Email</label>
+          <input class="input" id="email" type="email" readonly>
+          <span class="help">Your account email is used on documents.</span>
+        </div>
+        <div class="field">
+          <label class="label" for="phone">Phone</label>
+          <input class="input" id="phone" type="tel">
+        </div>
+        <div class="field span-2">
+          <label class="label" for="address">Address</label>
+          <input class="input" id="address">
+        </div>
+        <div class="field">
+          <label class="label" for="tax_id">Tax ID</label>
+          <input class="input" id="tax_id">
+        </div>
+        <div class="field">
+          <label class="label" for="default_currency">Default currency</label>
+          <select class="select" id="default_currency"></select>
+        </div>
+        <div class="field">
+          <label class="label" for="default_tax_percent">Default tax %</label>
+          <input class="input input-num" id="default_tax_percent" type="number" min="0" max="100" step="0.01">
+        </div>
+        <div class="field">
+          <label class="label" for="default_payment_terms">Default payment terms</label>
+          <select class="select" id="default_payment_terms">
+            <option>Due on Receipt</option>
+            <option>Net 7</option>
+            <option>Net 15</option>
+            <option>Net 30</option>
+          </select>
+        </div>
+        <div class="field span-2">
+          <label class="label" for="payment_instructions">Payment instructions</label>
+          <textarea class="textarea" id="payment_instructions" rows="3" placeholder="Bank details, payment link or accepted methods"></textarea>
+        </div>
+        <div class="field span-2">
+          <label class="label" for="default_terms">Default terms</label>
+          <textarea class="textarea" id="default_terms" rows="3"></textarea>
+        </div>
+      </div>
+      <div class="flex justify-end mt-4">
+        <button class="btn btn-primary btn-lg" type="submit" id="save-btn">Save Settings</button>
+      </div>
+    </form>
+  </main>
+
+  <div id="app-footer"></div>
+
+  <script type="module">
+    import {
+      sb, requireSession, renderNavbar, renderFooter, $, esc, toast, num, loadProfile,
+      countOwnDocuments, openPurchaseModal, CURRENCIES, APP,
+    } from "./lib.js";
+
+    function initials(name) {
+      return (name || APP.BRAND_NAME)
+        .split(/\s+/)
+        .filter(Boolean)
+        .map((w) => w[0])
+        .slice(0, 2)
+        .join("")
+        .toUpperCase();
+    }
+
+    function updateLogo(url, name) {
+      const box = $("#logo-preview");
+      const text = initials(name);
+      if (!url) {
+        box.textContent = text;
+        return;
+      }
+      const img = document.createElement("img");
+      img.alt = "Logo preview";
+      img.src = url;
+      img.onerror = () => (box.textContent = text);
+      box.replaceChildren(img);
+    }
+
+    function renderLicense(profile, used) {
+      $("#license-card").innerHTML = profile.is_pro
+        ? `<div class="flex justify-between items-center gap-3 wrap">
+             <div><h2 class="card-title">Full License Active</h2><p class="card-desc">Unlimited quotes and invoices, your branding, no QuoteLink badge.</p></div>
+             <span class="badge badge-approved">Lifetime</span>
+           </div>`
+        : `<div class="flex justify-between items-center gap-3 wrap">
+             <div>
+               <h2 class="card-title">Free plan — ${used} / ${APP.FREE_DOCUMENT_LIMIT} used</h2>
+               <p class="card-desc">Upgrade once for ${esc(APP.LICENSE_PRICE_LABEL)} to remove the limit and the QuoteLink badge.</p>
+             </div>
+             <button class="btn btn-primary" type="button" data-open-purchase>Buy Full License — ${esc(APP.LICENSE_PRICE_LABEL)}</button>
+           </div>`;
+    }
+
+    async function main() {
+      const user = await requireSession();
+      if (!user) return;
+
+      await renderNavbar("settings.html");
+      renderFooter();
+
+      const profile = await loadProfile(user.id);
+      const used = await countOwnDocuments(user.id);
+
+      $("#default_currency").innerHTML = CURRENCIES.map((c) => `<option value="${c}">${c}</option>`).join("");
+
+      $("#business_name").value = profile.business_name || "";
+      $("#logo_url").value = profile.logo_url || "";
+      $("#email").value = profile.email || user.email || "";
+      $("#phone").value = profile.phone || "";
+      $("#address").value = profile.address || "";
+      $("#tax_id").value = profile.tax_id || "";
+      $("#default_currency").value = profile.default_currency;
+      $("#default_tax_percent").value = num(profile.default_tax_percent);
+      $("#default_payment_terms").value = profile.default_payment_terms;
+      $("#payment_instructions").value = profile.payment_instructions || "";
+      $("#default_terms").value = profile.default_terms || "";
+
+      updateLogo(profile.logo_url, profile.business_name);
+      renderLicense(profile, used);
+
+      $("#logo_url").addEventListener("input", (e) => updateLogo(e.target.value.trim(), $("#business_name").value));
+      $("#business_name").addEventListener("input", (e) => updateLogo($("#logo_url").value.trim(), e.target.value));
+
+      $("#settings-form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const logo = $("#logo_url").value.trim();
+        if (logo && !/^https?:\/\//i.test(logo)) {
+          toast("Logo URL must start with http:// or https://");
+          return;
+        }
+        const tax = num($("#default_tax_percent").value);
+        if (tax < 0 || tax > 100) {
+          toast("Default tax must be between 0 and 100.");
+          return;
+        }
+
+        const btn = $("#save-btn");
+        btn.disabled = true;
+        const { error } = await sb
+          .from("profiles")
+          .update({
+            business_name: $("#business_name").value.trim(),
+            logo_url: logo,
+            phone: $("#phone").value.trim(),
+            address: $("#address").value.trim(),
+            tax_id: $("#tax_id").value.trim(),
+            default_currency: $("#default_currency").value,
+            default_tax_percent: tax,
+            default_payment_terms: $("#default_payment_terms").value,
+            payment_instructions: $("#payment_instructions").value.trim(),
+            default_terms: $("#default_terms").value.trim(),
+          })
+          .eq("id", user.id);
+        btn.disabled = false;
+
+        if (error) {
+          toast(error.message);
+          return;
+        }
+        toast("Settings saved");
+      });
+    }
+
+    main();
+  </script>
+</body>
+</html>

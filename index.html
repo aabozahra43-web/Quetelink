@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>QuoteLink by AboZahra Tech · Quotes and invoices that get paid</title>
+  <meta name="description" content="Send quotes, track views, get one-click approvals and chase overdue invoices. Start free with 3 documents, or pay $170 once.">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app-nav"></div>
+
+  <main>
+    <section class="hero container">
+      <span class="pill">Quotes, invoices and payment follow-ups in one place</span>
+      <h1>Stop chasing ghosted quotes and late invoices.</h1>
+      <p class="lead">Send a professional quote in a minute, see when your client opens it, let them approve with one click, then turn approved work into an invoice and send polite reminders when payment is late.</p>
+      <div class="hero-actions">
+        <a class="btn btn-primary btn-lg" href="login.html?mode=signup">Start Free (3 Documents)</a>
+        <a class="btn btn-secondary btn-lg" href="quote.html?slug=demo-hvac-quote">View Live Sample Quote</a>
+      </div>
+    </section>
+
+    <section class="section container" id="how-it-works">
+      <h2 class="text-center">How it works</h2>
+      <p class="muted text-center mb-4">Three steps from first draft to paid invoice.</p>
+      <div class="grid grid-3">
+        <div class="card step">
+          <div class="step-num">1</div>
+          <h3>Create Quote (60s)</h3>
+          <p class="muted">Add your client, line items, tax and expiry date. Save as a draft or mark it ready to share.</p>
+          <span class="step-arrow" aria-hidden="true">→</span>
+        </div>
+        <div class="card step">
+          <div class="step-num">2</div>
+          <h3>Track Views &amp; One-Click Approval</h3>
+          <p class="muted">Know the moment your client opens the link. They approve or request changes from the same page.</p>
+          <span class="step-arrow" aria-hidden="true">→</span>
+        </div>
+        <div class="card step">
+          <div class="step-num">3</div>
+          <h3>Convert to Invoice &amp; Chase Overdue Payments</h3>
+          <p class="muted">Turn approved work into an invoice, record payments, and send friendly, firm or final reminders when needed.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section container" id="pricing">
+      <h2 class="text-center">Simple pricing</h2>
+      <p class="muted text-center mb-4">No subscriptions. Ever.</p>
+      <div class="grid grid-2" style="max-width:860px;margin:0 auto">
+        <div class="card price-card">
+          <h3>Free Plan</h3>
+          <div class="price">$0</div>
+          <p class="muted small">Try QuoteLink with real clients.</p>
+          <ul class="check-list">
+            <li>Up to 3 quotes and invoices in total</li>
+            <li>Live view tracking</li>
+            <li>PDF export (print to PDF)</li>
+            <li>Subtle "Powered by QuoteLink — AboZahra Tech" footer on public links</li>
+          </ul>
+          <a class="btn btn-secondary btn-block" href="login.html?mode=signup">Start Free</a>
+        </div>
+
+        <div class="card price-card is-featured">
+          <span class="price-badge">One-time payment</span>
+          <h3>Full License</h3>
+          <div class="price"><span id="price-label"></span> <small>once</small></div>
+          <p class="muted small">Pay once, use forever. No monthly fees, no per-user fees.</p>
+          <ul class="check-list">
+            <li>Unlimited quotes and invoices</li>
+            <li>Custom business branding</li>
+            <li>Removes the QuoteLink footer badge</li>
+            <li>Overdue invoice tracker</li>
+            <li>Ready-to-send payment reminder generator</li>
+            <li>Email support</li>
+          </ul>
+          <button class="btn btn-primary btn-block btn-lg" type="button" data-open-purchase>Buy Full License</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="section container text-center">
+      <div class="card" style="max-width:720px;margin:0 auto;padding:36px 24px">
+        <h2>Send your next quote before lunch.</h2>
+        <p class="muted">Start with 3 free documents. No credit card needed.</p>
+        <a class="btn btn-primary btn-lg" href="login.html?mode=signup">Start Free (3 Documents)</a>
+      </div>
+    </section>
+  </main>
+
+  <div id="app-footer"></div>
+
+  <script type="module">
+    import { renderNavbar, renderFooter, APP, $ } from "./lib.js";
+
+    async function main() {
+      await renderNavbar("index.html");
+      renderFooter();
+      $("#price-label").textContent = APP.LICENSE_PRICE_LABEL;
+    }
+
+    main();
+  </script>
+</body>
+</html>

@@ -1,0 +1,581 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashboard · QuoteLink</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app-nav"></div>
+
+  <main class="container section-tight">
+    <div class="page-header">
+      <h1>Dashboard</h1>
+      <div class="flex gap-2 wrap">
+        <a class="btn btn-secondary" href="editor.html?type=invoice" data-new>New Invoice</a>
+        <a class="btn btn-primary" href="editor.html?type=quote" data-new>New Quote</a>
+      </div>
+    </div>
+
+    <div id="plan-banner"></div>
+
+    <section class="kpi-grid mb-4" id="kpis" aria-label="Key figures"></section>
+
+    <div class="card">
+      <div class="flex justify-between items-center gap-3 wrap mb-4">
+        <div class="tabs" id="tabs" role="tablist" style="border:0"></div>
+        <div class="search" style="max-width:320px;width:100%">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input class="input" id="search" type="search" placeholder="Search number, client or title" aria-label="Search documents">
+        </div>
+      </div>
+
+      <div class="table-wrap doc-table-view">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Number</th><th>Type</th><th>Client &amp; Company</th>
+              <th class="num-col">Total</th><th>Expiry / Due</th><th>Status</th><th class="text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="doc-rows"></tbody>
+        </table>
+      </div>
+
+      <div class="doc-card-view" id="doc-cards"></div>
+    </div>
+  </main>
+
+  <!-- Payment modal -->
+  <div class="modal-backdrop" id="pay-modal" role="dialog" aria-modal="true" aria-labelledby="pay-title">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="pay-title">Record payment</h3>
+        <button type="button" class="btn btn-ghost btn-icon" data-close aria-label="Close">✕</button>
+      </div>
+      <form id="pay-form" class="modal-body">
+        <p class="muted small" id="pay-info"></p>
+        <div class="field">
+          <label class="label" for="pay-amount">Amount received</label>
+          <input class="input input-num" id="pay-amount" type="number" min="0.01" step="0.01" required>
+          <span class="help">Enter a partial or full amount.</span>
+        </div>
+        <p class="form-error" id="pay-error" role="alert"></p>
+        <div class="modal-footer" style="padding:0;border:0;background:none">
+          <button class="btn btn-secondary" type="button" data-close>Cancel</button>
+          <button class="btn btn-success" type="submit">Save Payment</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Reminder modal -->
+  <div class="modal-backdrop" id="remind-modal" role="dialog" aria-modal="true" aria-labelledby="remind-title">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <h3 id="remind-title">Payment reminder</h3>
+        <button type="button" class="btn btn-ghost btn-icon" data-close aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="tone-picker" id="tone-picker">
+          <button type="button" class="tone-option" data-tone="friendly">Friendly</button>
+          <button type="button" class="tone-option" data-tone="firm">Firm</button>
+          <button type="button" class="tone-option" data-tone="final">Final Notice</button>
+        </div>
+        <div class="field">
+          <label class="label" for="rem-subject">Subject</label>
+          <input class="input" id="rem-subject">
+        </div>
+        <div class="field">
+          <label class="label" for="rem-body">Email body</label>
+          <textarea class="textarea" id="rem-body" rows="10"></textarea>
+        </div>
+        <p class="help" id="rem-to"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" id="rem-copy">Copy Email</button>
+        <button type="button" class="btn btn-secondary" id="rem-mailto">Email Client</button>
+        <button type="button" class="btn btn-success" id="rem-log">Log Reminder Sent</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="app-footer"></div>
+
+  <script type="module">
+    import {
+      sb, requireSession, renderNavbar, renderFooter, $, $$, esc, money, fmtDate, toast,
+      publicLink, randomSlug, effectiveStatus, balanceDue, statusBadge, loadProfile,
+      countOwnDocuments, nextNumber, openPurchaseModal, round2, num, todayISO, addDaysISO,
+      PAYMENT_TERM_DAYS, APP, isFreeLimitError,
+    } from "./lib.js";
+
+    const COPY_FIELDS = [
+      "type", "title", "business_name", "business_logo_url", "business_email", "business_phone",
+      "business_address", "business_tax_id", "client_name", "client_company", "client_email",
+      "client_phone", "client_address", "currency", "due_date", "discount_type", "discount_value",
+      "discount_amount", "tax_enabled", "tax_percent", "tax_amount", "subtotal", "total",
+      "notes", "terms", "payment_instructions",
+    ];
+
+    const TABS = [["all", "All"], ["quote", "Quotes"], ["invoice", "Invoices"], ["overdue", "Overdue"]];
+
+    async function main() {
+      const user = await requireSession();
+      if (!user) return;
+
+      await renderNavbar("dashboard.html");
+      renderFooter();
+
+      const profile = await loadProfile(user.id);
+      const state = { filter: "all", query: "" };
+      let docs = [];
+      let payingId = null;
+      let remindId = null;
+      let tone = "friendly";
+
+      async function load() {
+        const { data, error } = await sb.from("quotes").select("*").order("created_at", { ascending: false });
+        if (error) {
+          toast("Could not load your documents.");
+          return;
+        }
+        docs = data.map((d) => ({ ...d, status_now: effectiveStatus(d) }));
+        render();
+      }
+
+      async function canCreate() {
+        if (profile.is_pro) return true;
+        try {
+          const count = await countOwnDocuments(user.id);
+          if (count >= APP.FREE_DOCUMENT_LIMIT) {
+            openPurchaseModal();
+            return false;
+          }
+          return true;
+        } catch (err) {
+          toast(err.message);
+          return false;
+        }
+      }
+
+      // ---------- Render ----------
+      function render() {
+        renderPlan();
+        renderKpis();
+        renderTabs();
+        renderList();
+      }
+
+      function renderPlan() {
+        $("#plan-banner").innerHTML = profile.is_pro
+          ? `<div class="alert alert-success"><strong>Full License Active.</strong> Unlimited quotes and invoices.</div>`
+          : `<div class="alert alert-info flex justify-between items-center gap-3 wrap">
+               <span><strong>Free plan: ${docs.length} / ${APP.FREE_DOCUMENT_LIMIT} documents used.</strong> Upgrade for unlimited documents.</span>
+               <button class="btn btn-primary btn-sm" type="button" data-open-purchase>Buy Full License — ${esc(APP.LICENSE_PRICE_LABEL)}</button>
+             </div>`;
+      }
+
+      function renderKpis() {
+        const cur = profile.default_currency;
+        const quotes = docs.filter((d) => d.type === "quote");
+        const invoices = docs.filter((d) => d.type === "invoice");
+
+        const active = quotes.filter((d) => ["sent", "viewed"].includes(d.status)).length;
+        const approved = quotes.filter((d) => d.status === "approved");
+        const approvedValue = approved.reduce((s, d) => s + num(d.total), 0);
+        const overdue = invoices.filter((d) => d.status_now === "overdue");
+        const overdueTotal = overdue.reduce((s, d) => s + balanceDue(d), 0);
+        const collected = invoices.reduce((s, d) => s + num(d.amount_paid), 0);
+
+        const kpi = (label, value, sub = "", cls = "") =>
+          `<div class="kpi ${cls}"><div class="kpi-label">${label}</div><div class="kpi-value">${value}</div><div class="kpi-sub">${sub}</div></div>`;
+
+        $("#kpis").innerHTML = [
+          kpi("Active Quotes", active, "Sent or viewed, awaiting reply"),
+          kpi("Approved Quotes Value", money(approvedValue, cur), `${approved.length} approved`, "is-success"),
+          kpi(
+            "Overdue Invoices",
+            overdue.length,
+            `<span class="text-danger strong">${money(overdueTotal, cur)} outstanding</span>`,
+            overdue.length ? "is-danger" : ""
+          ),
+          kpi("Collected Revenue", money(collected, cur), `${invoices.length} invoices`),
+        ].join("");
+      }
+
+      function matches(d, filter, query) {
+        if (filter === "quote" && d.type !== "quote") return false;
+        if (filter === "invoice" && d.type !== "invoice") return false;
+        if (filter === "overdue" && d.status_now !== "overdue") return false;
+        if (!query) return true;
+        const q = query.toLowerCase();
+        return [d.number, d.client_name, d.client_company, d.title]
+          .some((v) => String(v || "").toLowerCase().includes(q));
+      }
+
+      function renderTabs() {
+        $("#tabs").innerHTML = TABS.map(([key, label]) => {
+          const count = docs.filter((d) => matches(d, key, state.query)).length;
+          return `<button type="button" class="tab ${state.filter === key ? "is-active" : ""}" data-filter="${key}" role="tab">${label}<span class="count">${count}</span></button>`;
+        }).join("");
+      }
+
+      function typeBadge(d) {
+        return d.type === "invoice"
+          ? `<span class="badge badge-type-invoice">Invoice</span>`
+          : `<span class="badge badge-type-quote">Quote</span>`;
+      }
+
+      function totalCell(d) {
+        const extra = d.type === "invoice" && num(d.amount_paid) > 0
+          ? `<div class="xs muted">Balance ${money(balanceDue(d), d.currency)}</div>`
+          : "";
+        return money(d.total, d.currency) + extra;
+      }
+
+      function dateLabel(d) {
+        return `${d.type === "invoice" ? "Due" : "Expires"}: ${fmtDate(d.due_date)}`;
+      }
+
+      function actionsHTML(d) {
+        const out = [];
+        if (d.status !== "draft" && d.slug) {
+          out.push(`<a class="btn btn-secondary btn-sm" href="quote.html?slug=${encodeURIComponent(d.slug)}" target="_blank" rel="noopener">Open Public Link</a>`);
+        }
+        out.push(`<button type="button" class="btn btn-secondary btn-sm" data-act="copy" data-id="${d.id}">Copy Link</button>`);
+        out.push(`<a class="btn btn-secondary btn-sm" href="editor.html?id=${d.id}">Edit</a>`);
+        if (d.type === "quote") {
+          out.push(`<button type="button" class="btn btn-secondary btn-sm" data-act="convert" data-id="${d.id}">Convert to Invoice</button>`);
+        }
+        if (d.type === "invoice" && balanceDue(d) > 0) {
+          out.push(`<button type="button" class="btn btn-success btn-sm" data-act="pay" data-id="${d.id}">Record Payment</button>`);
+          out.push(`<button type="button" class="btn btn-secondary btn-sm" data-act="remind" data-id="${d.id}">Payment Reminder</button>`);
+        }
+        out.push(`<button type="button" class="btn btn-secondary btn-sm" data-act="dup" data-id="${d.id}">Duplicate</button>`);
+        out.push(`<button type="button" class="btn btn-danger btn-sm" data-act="del" data-id="${d.id}">Delete</button>`);
+        return out.join("");
+      }
+
+      function rowHTML(d) {
+        return `<tr>
+          <td><div class="strong nowrap">${esc(d.number)}</div><div class="small muted">${esc(d.title)}</div></td>
+          <td>${typeBadge(d)}</td>
+          <td><div class="strong">${esc(d.client_name || "—")}</div><div class="small muted">${esc(d.client_company)}</div></td>
+          <td class="num-col">${totalCell(d)}</td>
+          <td class="nowrap">${dateLabel(d)}</td>
+          <td>${statusBadge(d.status_now)}</td>
+          <td><div class="row-actions">${actionsHTML(d)}</div></td>
+        </tr>`;
+      }
+
+      function cardHTML(d) {
+        return `<article class="doc-card">
+          <div class="doc-card-top">
+            <div>
+              <div class="strong">${esc(d.number)} ${typeBadge(d)}</div>
+              <div class="small muted">${esc(d.client_name || "—")}${d.client_company ? " · " + esc(d.client_company) : ""}</div>
+            </div>
+            ${statusBadge(d.status_now)}
+          </div>
+          <div class="doc-card-meta">
+            <div><div class="label-sm">Total</div><div class="strong num">${totalCell(d)}</div></div>
+            <div><div class="label-sm">Date</div><div>${dateLabel(d)}</div></div>
+          </div>
+          <div class="doc-card-actions">${actionsHTML(d)}</div>
+        </article>`;
+      }
+
+      function renderList() {
+        const list = docs.filter((d) => matches(d, state.filter, state.query));
+        if (!list.length) {
+          const msg = docs.length
+            ? "No documents match this filter."
+            : "No documents yet. Create your first quote in about 60 seconds.";
+          $("#doc-rows").innerHTML = `<tr><td colspan="7" class="empty-state">${msg}</td></tr>`;
+          $("#doc-cards").innerHTML = `<div class="empty-state">${msg}</div>`;
+          return;
+        }
+        $("#doc-rows").innerHTML = list.map(rowHTML).join("");
+        $("#doc-cards").innerHTML = list.map(cardHTML).join("");
+      }
+
+      // ---------- Actions ----------
+      async function duplicate(d) {
+        if (!(await canCreate())) return;
+        try {
+          const number = await nextNumber(user.id, d.type);
+          const copy = Object.fromEntries(COPY_FIELDS.map((k) => [k, d[k]]));
+          const { data: created, error } = await sb
+            .from("quotes")
+            .insert({
+              ...copy,
+              user_id: user.id,
+              number,
+              slug: randomSlug(),
+              status: "draft",
+              issue_date: todayISO(),
+              amount_paid: 0,
+            })
+            .select("id")
+            .single();
+          if (error) throw error;
+
+          const { data: items, error: itemsError } = await sb
+            .from("quote_items")
+            .select("*")
+            .eq("quote_id", d.id)
+            .order("position");
+          if (itemsError) throw itemsError;
+
+          if (items.length) {
+            const { error: insertError } = await sb.from("quote_items").insert(
+              items.map((i) => ({
+                quote_id: created.id,
+                position: i.position,
+                description: i.description,
+                quantity: i.quantity,
+                unit_price: i.unit_price,
+              }))
+            );
+            if (insertError) throw insertError;
+          }
+          toast(`Duplicated as ${number}`);
+          await load();
+        } catch (err) {
+          if (isFreeLimitError(err)) openPurchaseModal();
+          else toast(err.message);
+        }
+      }
+
+      async function convertToInvoice(d) {
+        if (!confirm(`Convert ${d.number} into an invoice?`)) return;
+        try {
+          const number = await nextNumber(user.id, "invoice");
+          const today = todayISO();
+          const days = PAYMENT_TERM_DAYS[profile.default_payment_terms] ?? 15;
+          const { error } = await sb
+            .from("quotes")
+            .update({
+              type: "invoice",
+              number,
+              status: d.status === "draft" ? "draft" : "unpaid",
+              issue_date: today,
+              due_date: addDaysISO(today, days),
+              payment_instructions: d.payment_instructions || profile.payment_instructions,
+            })
+            .eq("id", d.id);
+          if (error) throw error;
+          toast(`Converted to ${number}`);
+          await load();
+        } catch (err) {
+          toast(err.message);
+        }
+      }
+
+      async function removeDocument(d) {
+        if (!confirm(`Delete ${d.number}? This cannot be undone.`)) return;
+        const { error } = await sb.from("quotes").delete().eq("id", d.id);
+        if (error) {
+          toast(error.message);
+          return;
+        }
+        toast("Document deleted");
+        await load();
+      }
+
+      // ---------- Payment modal ----------
+      function openPayment(d) {
+        payingId = d.id;
+        const balance = balanceDue(d);
+        $("#pay-info").textContent = `${d.number} · balance ${money(balance, d.currency)}`;
+        $("#pay-amount").value = balance.toFixed(2);
+        $("#pay-amount").max = balance.toFixed(2);
+        $("#pay-error").textContent = "";
+        $("#pay-modal").classList.add("is-open");
+      }
+
+      $("#pay-form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const d = docs.find((x) => x.id === payingId);
+        if (!d) return;
+        const amount = round2(num($("#pay-amount").value));
+        const balance = balanceDue(d);
+        if (amount <= 0 || amount - balance > 0.001) {
+          $("#pay-error").textContent = `Enter an amount between 0.01 and ${money(balance, d.currency)}.`;
+          return;
+        }
+        const newPaid = round2(Math.min(num(d.total), num(d.amount_paid) + amount));
+        const fullyPaid = round2(num(d.total) - newPaid) <= 0;
+        const { error } = await sb
+          .from("quotes")
+          .update({
+            amount_paid: newPaid,
+            status: fullyPaid ? "paid" : "partial",
+            paid_at: fullyPaid ? new Date().toISOString() : null,
+          })
+          .eq("id", d.id);
+        if (error) {
+          $("#pay-error").textContent = error.message;
+          return;
+        }
+        $("#pay-modal").classList.remove("is-open");
+        toast(fullyPaid ? "Invoice marked as paid" : "Partial payment recorded");
+        await load();
+      });
+
+      // ---------- Reminder modal ----------
+      function reminderTemplate(which, d) {
+        const link = publicLink(d.slug);
+        const balance = money(balanceDue(d), d.currency);
+        const due = fmtDate(d.due_date);
+        const who = d.client_name || "there";
+        const from = d.business_name || profile.business_name || APP.BRAND_NAME;
+        const instructions = d.payment_instructions || profile.payment_instructions;
+        const pay = instructions ? `\n\nPayment instructions:\n${instructions}` : "";
+        const sign = `\n\nThank you,\n${from}`;
+
+        if (which === "friendly") {
+          return {
+            subject: `Friendly reminder: invoice ${d.number}`,
+            body: `Hi ${who},\n\nI hope you are well. This is a friendly reminder that invoice ${d.number} for ${balance} was due on ${due}. You can view it here: ${link}${pay}\n\nIf you have already paid, please ignore this message. Let me know if you have any questions.${sign}`,
+          };
+        }
+        if (which === "firm") {
+          return {
+            subject: `Payment overdue: invoice ${d.number}`,
+            body: `Hi ${who},\n\nInvoice ${d.number} for ${balance} was due on ${due} and is still unpaid. Please arrange payment as soon as possible. You can view the invoice here: ${link}${pay}\n\nIf there is an issue, reply to this email so we can resolve it quickly.${sign}`,
+          };
+        }
+        return {
+          subject: `FINAL NOTICE: invoice ${d.number} is overdue`,
+          body: `Hi ${who},\n\nThis is a final notice. Invoice ${d.number} for ${balance}, due on ${due}, remains unpaid despite earlier reminders. View it here: ${link}${pay}\n\nPlease pay within 7 days of this message. If payment is not received, we will need to consider further steps to recover the balance.${sign}`,
+        };
+      }
+
+      function openReminder(d) {
+        remindId = d.id;
+        tone = "friendly";
+        renderReminder();
+        $("#remind-modal").classList.add("is-open");
+      }
+
+      function renderReminder() {
+        const d = docs.find((x) => x.id === remindId);
+        if (!d) return;
+        const t = reminderTemplate(tone, d);
+        $("#rem-subject").value = t.subject;
+        $("#rem-body").value = t.body;
+        $("#rem-to").textContent = d.client_email
+          ? `To: ${d.client_email}`
+          : "No client email saved. Add it in the editor to use Email Client.";
+        $$("[data-tone]").forEach((b) => b.classList.toggle("is-active", b.dataset.tone === tone));
+      }
+
+      function mailtoURL(d) {
+        const subject = encodeURIComponent($("#rem-subject").value);
+        const body = encodeURIComponent($("#rem-body").value);
+        return `mailto:${encodeURIComponent(d.client_email)}?subject=${subject}&body=${body}`;
+      }
+
+      // ---------- Event wiring ----------
+      document.addEventListener("click", async (e) => {
+        const tab = e.target.closest("[data-filter]");
+        if (tab) {
+          state.filter = tab.dataset.filter;
+          render();
+          return;
+        }
+
+        const newLink = e.target.closest("[data-new]");
+        if (newLink) {
+          e.preventDefault();
+          if (await canCreate()) location.href = newLink.href;
+          return;
+        }
+
+        const toneBtn = e.target.closest("[data-tone]");
+        if (toneBtn) {
+          tone = toneBtn.dataset.tone;
+          renderReminder();
+          return;
+        }
+
+        const btn = e.target.closest("[data-act]");
+        if (!btn) return;
+        const d = docs.find((x) => x.id === btn.dataset.id);
+        if (!d) return;
+
+        switch (btn.dataset.act) {
+          case "copy":
+            await navigator.clipboard.writeText(publicLink(d.slug));
+            toast(d.status === "draft" ? "Link copied. Mark it ready to share so clients can open it." : "Link copied");
+            break;
+          case "convert":
+            await convertToInvoice(d);
+            break;
+          case "pay":
+            openPayment(d);
+            break;
+          case "remind":
+            openReminder(d);
+            break;
+          case "dup":
+            await duplicate(d);
+            break;
+          case "del":
+            await removeDocument(d);
+            break;
+        }
+      });
+
+      $("#search").addEventListener("input", (e) => {
+        state.query = e.target.value.trim();
+        renderTabs();
+        renderList();
+      });
+
+      $("#rem-copy").addEventListener("click", async () => {
+        await navigator.clipboard.writeText(`Subject: ${$("#rem-subject").value}\n\n${$("#rem-body").value}`);
+        toast("Email copied");
+      });
+
+      $("#rem-mailto").addEventListener("click", () => {
+        const d = docs.find((x) => x.id === remindId);
+        if (!d?.client_email) {
+          toast("Add a client email in the editor first.");
+          return;
+        }
+        location.href = mailtoURL(d);
+      });
+
+      $("#rem-log").addEventListener("click", async () => {
+        const d = docs.find((x) => x.id === remindId);
+        if (!d) return;
+        const entry = {
+          tone,
+          sent_at: new Date().toISOString(),
+          to: d.client_email || "",
+          subject: $("#rem-subject").value,
+        };
+        const { error } = await sb
+          .from("quotes")
+          .update({ reminders_log: [...(d.reminders_log || []), entry] })
+          .eq("id", d.id);
+        if (error) {
+          toast(error.message);
+          return;
+        }
+        $("#remind-modal").classList.remove("is-open");
+        toast("Reminder logged");
+        await load();
+      });
+
+      await load();
+    }
+
+    main();
+  </script>
+</body>
+</html>

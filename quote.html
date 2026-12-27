@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Document · QuoteLink</title>
+  <meta name="robots" content="noindex">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app-nav" class="print:hidden"></div>
+
+  <main class="container doc-page">
+    <div id="doc-root"></div>
+  </main>
+
+  <!-- Sticky action bar -->
+  <div class="action-bar print:hidden" id="action-bar" hidden>
+    <div class="action-bar-inner" id="action-buttons"></div>
+  </div>
+
+  <!-- Respond modal (approve / decline) -->
+  <div class="modal-backdrop" id="respond-modal" role="dialog" aria-modal="true" aria-labelledby="respond-title">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="respond-title">Approve quote</h3>
+        <button type="button" class="btn btn-ghost btn-icon" data-close aria-label="Close">✕</button>
+      </div>
+      <form id="respond-form" class="modal-body" novalidate>
+        <p class="muted small" id="respond-help"></p>
+        <div class="field">
+          <label class="label" for="resp-name">Your full name</label>
+          <input class="input" id="resp-name" required autocomplete="name">
+        </div>
+        <div class="field">
+          <label class="label" for="resp-note">Note (optional)</label>
+          <textarea class="textarea" id="resp-note" rows="3"></textarea>
+        </div>
+        <p class="form-error" id="resp-error" role="alert"></p>
+        <div class="modal-footer" style="padding:0;border:0;background:none">
+          <button class="btn btn-secondary" type="button" data-close>Cancel</button>
+          <button class="btn btn-primary" type="submit" id="resp-submit">Confirm</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="app-footer" class="print:hidden"></div>
+
+  <script type="module">
+    import { sb, renderNavbar, renderFooter, $, esc, money, fmtDate, num, toast, effectiveStatus, statusBadge } from "./lib.js";
+
+    const slug = new URLSearchParams(location.search).get("slug");
+    let respondAction = "approve";
+
+    async function fetchDoc() {
+      const { data, error } = await sb.rpc("get_public_document", { p_slug: slug });
+      if (error) throw error;
+      return data;
+    }
+
+    function showMessage(title, text) {
+      $("#doc-root").innerHTML = `
+        <div class="card text-center" style="max-width:560px;margin:48px auto">
+          <h2>${esc(title)}</h2>
+          <p class="muted">${esc(text)}</p>
+          <a class="btn btn-primary" href="index.html">Go to QuoteLink</a>
+        </div>`;
+    }
+
+    function render(doc) {
+      const isInvoice = doc.type === "invoice";
+      const status = effectiveStatus(doc);
+      const cur = doc.currency;
+      const docTitle = isInvoice ? "Invoice" : "Quote";
+      document.title = `${docTitle} ${doc.number} · ${doc.business_name || "QuoteLink"}`;
+
+      const stamp =
+        status === "paid" ? `<span class="stamp stamp-paid">Paid</span>`
+        : status === "partial" ? `<span class="stamp stamp-partial">Partial</span>`
+        : status === "overdue" ? `<span class="stamp stamp-overdue">Overdue</span>`
+        : "";
+
+      const outcome =
+        doc.status === "approved"
+          ? `<div class="alert alert-success">Approved by ${esc(doc.approver_name)} on ${fmtDate(doc.approved_at)}.${doc.approver_note ? ` Note: ${esc(doc.approver_note)}` : ""}</div>`
+          : doc.status === "declined"
+          ? `<div class="alert alert-warning">Declined by ${esc(doc.approver_name)} on ${fmtDate(doc.declined_at)}.${doc.approver_note ? ` Note: ${esc(doc.approver_note)}` : ""}</div>`
+          : "";
+
+      const demo = doc.is_demo
+        ? `<div class="alert alert-info">This is a live sample. Approve and decline work here, but responses are not saved.</div>`
+        : "";
+
+      const businessLines = [doc.business_address, doc.business_phone, doc.business_email, doc.business_tax_id ? `Tax ID: ${doc.business_tax_id}` : ""]
+        .filter(Boolean)
+        .map(esc)
+        .join("<br>");
+
+      const clientLines = [doc.client_name, doc.client_company, doc.client_address, doc.client_email, doc.client_phone]
+        .filter(Boolean)
+        .map(esc)
+        .join("<br>");
+
+      const rows = doc.items
+        .map(
+          (it, i) => `<tr>
+            <td>${i + 1}</td>
+            <td>${esc(it.description)}</td>
+            <td class="num-col">${num(it.quantity)}</td>
+            <td class="num-col">${money(it.unit_price, cur)}</td>
+            <td class="num-col">${money(it.line_total, cur)}</td>
+          </tr>`
+        )
+        .join("");
+
+      const summary = [
+        ["Subtotal", money(doc.subtotal, cur)],
+        doc.discount_type !== "none" ? ["Discount", `−${money(doc.discount_amount, cur)}`] : null,
+        doc.tax_enabled ? [`Tax (${num(doc.tax_percent)}%)`, money(doc.tax_amount, cur)] : null,
+      ]
+        .filter(Boolean)
+        .map(([label, value]) => `<div class="totals-row"><span>${esc(label)}</span><span>${value}</span></div>`)
+        .join("");
+
+      const invoiceRows = isInvoice
+        ? `<div class="totals-row"><span>Amount paid</span><span>${money(doc.amount_paid, cur)}</span></div>
+           <div class="totals-row grand"><span>Balance due</span><span>${money(Math.max(0, num(doc.total) - num(doc.amount_paid)), cur)}</span></div>`
+        : "";
+
+      $("#doc-root").innerHTML = `
+        ${demo}
+        ${outcome}
+        <article class="doc-paper">
+          <header class="doc-head">
+            <div>
+              ${doc.business_logo_url ? `<img src="${esc(doc.business_logo_url)}" alt="" style="max-height:56px;margin-bottom:10px">` : ""}
+              <div class="strong">${esc(doc.business_name)}</div>
+              <div class="small muted">${businessLines}</div>
+            </div>
+            <div style="text-align:right">
+              <h1 class="doc-title">${docTitle}</h1>
+              <div class="num">${esc(doc.number)}</div>
+              <div class="mt-2">${isInvoice ? stamp : doc.status === "viewed" || doc.status === "sent" ? "" : statusBadge(doc.status)}</div>
+            </div>
+          </header>
+
+          <div class="doc-meta">
+            <div>
+              <h4>Bill to</h4>
+              <p>${clientLines || "—"}</p>
+            </div>
+            <div>
+              <h4>${esc(doc.title || "")}</h4>
+              <p class="small">${isInvoice ? "Due" : "Valid until"}: <strong>${fmtDate(doc.due_date)}</strong></p>
+              <p class="small">Issued: ${fmtDate(doc.issue_date)}</p>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="table doc-table">
+              <thead>
+                <tr><th style="width:40px">#</th><th>Description</th><th class="num-col">Qty</th><th class="num-col">Unit price</th><th class="num-col">Amount</th></tr>
+              </thead>
+              <tbody>${rows}</tbody>
+            </table>
+          </div>
+
+          <div class="doc-summary">
+            ${summary}
+            <div class="totals-row grand"><span>Total</span><span>${money(doc.total, cur)}</span></div>
+            ${invoiceRows}
+          </div>
+
+          ${doc.notes ? `<section class="doc-notes"><h4>Notes</h4>${esc(doc.notes)}</section>` : ""}
+          ${doc.terms ? `<section class="doc-notes"><h4>Terms &amp; conditions</h4>${esc(doc.terms)}</section>` : ""}
+          ${isInvoice && doc.payment_instructions ? `<section class="doc-notes"><h4>Payment instructions</h4>${esc(doc.payment_instructions)}</section>` : ""}
+
+          ${doc.show_powered_by ? `<p class="powered-by">Powered by QuoteLink — ${esc("AboZahra Tech")}</p>` : ""}
+        </article>`;
+
+      renderActions(doc, status);
+    }
+
+    function renderActions(doc, status) {
+      const bar = $("#action-bar");
+      const buttons = [];
+      const canRespond = doc.type === "quote" && ["sent", "viewed"].includes(doc.status);
+
+      if (canRespond) {
+        buttons.push(`<button class="btn btn-success" type="button" data-respond="approve">Approve Quote</button>`);
+        buttons.push(`<button class="btn btn-secondary" type="button" data-respond="decline">Request Changes / Decline</button>`);
+      }
+      buttons.push(`<button class="btn btn-primary" type="button" id="print-btn">Download / Print PDF</button>`);
+
+      $("#action-buttons").innerHTML = buttons.join("");
+      bar.hidden = false;
+    }
+
+    function openRespond(action) {
+      respondAction = action;
+      const approve = action === "approve";
+      $("#respond-title").textContent = approve ? "Approve quote" : "Request changes or decline";
+      $("#respond-help").textContent = approve
+        ? "Enter your name to approve this quote. The sender will be notified."
+        : "Tell the sender what to change, or decline this quote.";
+      $("#resp-submit").textContent = approve ? "Approve" : "Send response";
+      $("#resp-submit").className = approve ? "btn btn-success" : "btn btn-primary";
+      $("#resp-error").textContent = "";
+      $("#respond-modal").classList.add("is-open");
+    }
+
+    async function main() {
+      await renderNavbar("quote.html");
+      renderFooter();
+
+      if (!slug) {
+        showMessage("No document specified", "Open this page from the link that was shared with you.");
+        return;
+      }
+
+      let doc;
+      try {
+        doc = await fetchDoc();
+      } catch {
+        showMessage("Something went wrong", "Please try the link again in a moment.");
+        return;
+      }
+      if (!doc) {
+        showMessage("This link is not available", "It may have been removed, or it has not been shared yet.");
+        return;
+      }
+
+      // Fire and forget: the database only changes "sent" to "viewed", and skips owners.
+      sb.rpc("mark_document_viewed", { p_slug: slug }).catch(() => {});
+
+      render(doc);
+
+      document.addEventListener("click", (e) => {
+        const r = e.target.closest("[data-respond]");
+        if (r) openRespond(r.dataset.respond);
+        if (e.target.closest("#print-btn")) window.print();
+      });
+
+      $("#respond-form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const name = $("#resp-name").value.trim();
+        const note = $("#resp-note").value.trim();
+        if (name.length < 2) {
+          $("#resp-error").textContent = "Please enter your name.";
+          return;
+        }
+
+        $("#resp-submit").disabled = true;
+        const { data, error } = await sb.rpc("respond_to_quote", {
+          p_slug: slug,
+          p_action: respondAction,
+          p_name: name,
+          p_note: note,
+        });
+        $("#resp-submit").disabled = false;
+
+        if (error) {
+          $("#resp-error").textContent = "Please check your name and try again.";
+          return;
+        }
+
+        $("#respond-modal").classList.remove("is-open");
+        if (!data.ok) {
+          toast("This quote has already been answered.");
+        } else if (data.demo) {
+          toast("Demo mode: this response is not saved.");
+        } else {
+          toast(respondAction === "approve" ? "Quote approved. Thank you!" : "Your response was sent.");
+        }
+
+        const fresh = await fetchDoc();
+        if (fresh) render(fresh);
+      });
+    }
+
+    main();
+  </script>
+</body>
+</html>

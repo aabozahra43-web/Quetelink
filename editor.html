@@ -1,0 +1,508 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Editor · QuoteLink</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app-nav"></div>
+
+  <main class="container section-tight" style="max-width:960px">
+    <div class="page-header">
+      <div>
+        <h1 id="page-title">New Quote</h1>
+        <p class="muted small" id="page-sub"></p>
+      </div>
+      <a class="btn btn-secondary" href="dashboard.html">← Dashboard</a>
+    </div>
+
+    <div id="form-alert"></div>
+
+    <form id="doc-form" novalidate>
+      <section class="card mb-4">
+        <div class="card-header"><h2 class="card-title">Details</h2></div>
+        <div class="form-grid">
+          <div class="field span-2">
+            <label class="label" for="title">Title</label>
+            <input class="input" id="title" placeholder="e.g. Kitchen remodel">
+          </div>
+          <div class="field">
+            <label class="label" for="client_name">Client name</label>
+            <input class="input" id="client_name" required autocomplete="off">
+          </div>
+          <div class="field">
+            <label class="label" for="client_company">Company</label>
+            <input class="input" id="client_company" autocomplete="off">
+          </div>
+          <div class="field">
+            <label class="label" for="client_email">Email</label>
+            <input class="input" id="client_email" type="email" autocomplete="off">
+          </div>
+          <div class="field">
+            <label class="label" for="client_phone">Phone</label>
+            <input class="input" id="client_phone" type="tel" autocomplete="off">
+          </div>
+          <div class="field span-2">
+            <label class="label" for="client_address">Address</label>
+            <input class="input" id="client_address" autocomplete="off">
+          </div>
+          <div class="field">
+            <label class="label" for="currency">Currency</label>
+            <select class="select" id="currency"></select>
+          </div>
+          <div class="field">
+            <label class="label" for="issue_date">Issue date</label>
+            <input class="input" id="issue_date" type="date">
+          </div>
+          <div class="field">
+            <label class="label" for="due_date" id="due-label">Expiry date</label>
+            <input class="input" id="due_date" type="date">
+          </div>
+        </div>
+      </section>
+
+      <section class="card mb-4">
+        <div class="card-header">
+          <h2 class="card-title">Line items</h2>
+          <button type="button" class="btn btn-secondary btn-sm" id="add-line">+ Add line</button>
+        </div>
+        <div class="line-head" aria-hidden="true">
+          <span>Description</span><span>Qty</span><span>Unit price</span><span>Line total</span><span></span>
+        </div>
+        <div class="line-items" id="lines"></div>
+      </section>
+
+      <section class="card mb-4">
+        <div class="form-grid">
+          <div class="field">
+            <label class="label" for="discount_type">Discount</label>
+            <select class="select" id="discount_type">
+              <option value="none">None</option>
+              <option value="fixed">Fixed amount</option>
+              <option value="percent">Percent</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="label" for="discount_value">Discount value</label>
+            <input class="input input-num" id="discount_value" type="number" min="0" step="0.01" value="0">
+          </div>
+          <div class="field">
+            <label class="checkbox-row" for="tax_enabled"><input type="checkbox" id="tax_enabled"> Apply tax</label>
+          </div>
+          <div class="field">
+            <label class="label" for="tax_percent">Tax %</label>
+            <input class="input input-num" id="tax_percent" type="number" min="0" max="100" step="0.01" value="0">
+          </div>
+        </div>
+        <div class="totals" id="totals"></div>
+      </section>
+
+      <section class="card mb-4">
+        <div class="form-grid">
+          <div class="field span-2">
+            <label class="label" for="notes">Notes</label>
+            <textarea class="textarea" id="notes" rows="3"></textarea>
+          </div>
+          <div class="field span-2">
+            <label class="label" for="terms">Terms &amp; conditions</label>
+            <textarea class="textarea" id="terms" rows="3"></textarea>
+          </div>
+          <div class="field span-2" id="pi-field">
+            <label class="label" for="payment_instructions">Payment instructions</label>
+            <textarea class="textarea" id="payment_instructions" rows="3" placeholder="Bank details, payment link or accepted methods"></textarea>
+          </div>
+        </div>
+      </section>
+
+      <div class="flex wrap justify-end gap-3">
+        <a class="btn btn-ghost" href="dashboard.html">Cancel</a>
+        <button type="button" class="btn btn-secondary" id="save-draft">Save as Draft</button>
+        <button type="button" class="btn btn-primary" id="save-ready">Save &amp; Mark Ready to Share</button>
+      </div>
+    </form>
+
+    <section class="card mt-6" id="share-panel" hidden>
+      <h2 class="card-title">Share link</h2>
+      <p class="card-desc">Anyone with this link can view the document. Quotes can be approved from the same page.</p>
+      <div class="input-group mt-3">
+        <input class="input" id="share-url" readonly aria-label="Public link">
+        <span class="input-addon"><button class="btn btn-secondary btn-sm" type="button" id="copy-share">Copy Link</button></span>
+      </div>
+    </section>
+  </main>
+
+  <div id="app-footer"></div>
+
+  <script type="module">
+    import {
+      sb, requireSession, renderNavbar, renderFooter, $, $$, esc, money, toast, num, round2,
+      todayISO, addDaysISO, publicLink, randomSlug, calcTotals, loadProfile, nextNumber,
+      openPurchaseModal, isFreeLimitError, PAYMENT_TERM_DAYS, CURRENCIES, APP, countOwnDocuments,
+    } from "./lib.js";
+
+    const params = new URLSearchParams(location.search);
+    const editId = params.get("id");
+
+    let user = null;
+    let profile = null;
+    let doc = null;
+    let type = params.get("type") === "invoice" ? "invoice" : "quote";
+    let items = [emptyLine()];
+
+    function emptyLine() {
+      return { description: "", quantity: 1, unit_price: 0 };
+    }
+
+    function showError(message) {
+      $("#form-alert").innerHTML = `<div class="alert alert-danger" role="alert">${esc(message)}</div>`;
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function clearError() {
+      $("#form-alert").innerHTML = "";
+    }
+
+    function readForm() {
+      return {
+        title: $("#title").value.trim(),
+        client_name: $("#client_name").value.trim(),
+        client_company: $("#client_company").value.trim(),
+        client_email: $("#client_email").value.trim(),
+        client_phone: $("#client_phone").value.trim(),
+        client_address: $("#client_address").value.trim(),
+        currency: $("#currency").value,
+        issue_date: $("#issue_date").value || todayISO(),
+        due_date: $("#due_date").value || null,
+        discount_type: $("#discount_type").value,
+        discount_value: num($("#discount_value").value),
+        tax_enabled: $("#tax_enabled").checked,
+        tax_percent: num($("#tax_percent").value),
+        notes: $("#notes").value.trim(),
+        terms: $("#terms").value.trim(),
+        payment_instructions: $("#payment_instructions").value.trim(),
+      };
+    }
+
+    function fill(d) {
+      $("#title").value = d.title || "";
+      $("#client_name").value = d.client_name || "";
+      $("#client_company").value = d.client_company || "";
+      $("#client_email").value = d.client_email || "";
+      $("#client_phone").value = d.client_phone || "";
+      $("#client_address").value = d.client_address || "";
+      $("#currency").value = d.currency || profile.default_currency;
+      $("#issue_date").value = (d.issue_date || todayISO()).slice(0, 10);
+      $("#due_date").value = d.due_date ? String(d.due_date).slice(0, 10) : "";
+      $("#discount_type").value = d.discount_type || "none";
+      $("#discount_value").value = num(d.discount_value);
+      $("#tax_enabled").checked = !!d.tax_enabled;
+      $("#tax_percent").value = num(d.tax_percent);
+      $("#notes").value = d.notes || "";
+      $("#terms").value = d.terms || "";
+      $("#payment_instructions").value = d.payment_instructions || "";
+    }
+
+    function defaults() {
+      const today = todayISO();
+      const isInvoice = type === "invoice";
+      return {
+        currency: profile.default_currency,
+        issue_date: today,
+        due_date: isInvoice
+          ? addDaysISO(today, PAYMENT_TERM_DAYS[profile.default_payment_terms] ?? 15)
+          : addDaysISO(today, 30),
+        discount_type: "none",
+        discount_value: 0,
+        tax_enabled: num(profile.default_tax_percent) > 0,
+        tax_percent: num(profile.default_tax_percent),
+        terms: profile.default_terms,
+        payment_instructions: isInvoice ? profile.payment_instructions : "",
+      };
+    }
+
+    function applyType() {
+      const isInvoice = type === "invoice";
+      if (doc) {
+        $("#page-title").textContent = `Edit ${doc.number}`;
+      } else {
+        $("#page-title").textContent = isInvoice ? "New Invoice" : "New Quote";
+      }
+      $("#page-sub").textContent = isInvoice
+        ? "Invoices show a Paid, Partial or Overdue stamp on the public page."
+        : "Clients can approve or decline this quote online.";
+      $("#due-label").textContent = isInvoice ? "Due date" : "Expiry date";
+      $("#pi-field").hidden = !isInvoice;
+    }
+
+    function cleanLines() {
+      return items
+        .map((i) => ({
+          description: i.description.trim(),
+          quantity: num(i.quantity),
+          unit_price: num(i.unit_price),
+        }))
+        .filter((i) => i.description || i.unit_price > 0);
+    }
+
+    function renderTotals() {
+      const f = readForm();
+      const t = calcTotals({
+        items: cleanLines(),
+        discountType: f.discount_type,
+        discountValue: f.discount_value,
+        taxEnabled: f.tax_enabled,
+        taxPercent: f.tax_percent,
+      });
+      const cur = f.currency;
+      const discLabel = f.discount_type === "percent" ? `Discount (${f.discount_value}%)` : "Discount";
+      $("#totals").innerHTML = `
+        <div class="totals-row"><span>Subtotal</span><span>${money(t.subtotal, cur)}</span></div>
+        ${f.discount_type !== "none" ? `<div class="totals-row"><span>${discLabel}</span><span>−${money(t.discount_amount, cur)}</span></div>` : ""}
+        ${f.tax_enabled ? `<div class="totals-row"><span>Tax (${t.tax_percent}%)</span><span>${money(t.tax_amount, cur)}</span></div>` : ""}
+        <div class="totals-row grand"><span>Grand total</span><span>${money(t.total, cur)}</span></div>`;
+    }
+
+    function renderLines() {
+      const cur = $("#currency").value;
+      $("#lines").innerHTML = items
+        .map(
+          (it, i) => `
+        <div class="line-row">
+          <input class="input" aria-label="Description" data-i="${i}" data-k="description" value="${esc(it.description)}" placeholder="Item or service">
+          <input class="input input-num" aria-label="Quantity" type="number" min="0" step="any" data-i="${i}" data-k="quantity" value="${it.quantity}">
+          <input class="input input-num" aria-label="Unit price" type="number" min="0" step="0.01" data-i="${i}" data-k="unit_price" value="${it.unit_price}">
+          <div class="line-total" data-line-total>${money(round2(num(it.quantity) * num(it.unit_price)), cur)}</div>
+          <button type="button" class="btn btn-ghost btn-icon" data-remove="${i}" aria-label="Remove line">✕</button>
+        </div>`
+        )
+        .join("");
+      renderTotals();
+    }
+
+    function refreshLines() {
+      const cur = $("#currency").value;
+      $$("[data-line-total]").forEach((el, i) => {
+        el.textContent = money(round2(num(items[i].quantity) * num(items[i].unit_price)), cur);
+      });
+      renderTotals();
+    }
+
+    function businessSnapshot() {
+      return {
+        business_name: profile.business_name,
+        business_logo_url: profile.logo_url,
+        business_email: profile.email || user.email || "",
+        business_phone: profile.phone,
+        business_address: profile.address,
+        business_tax_id: profile.tax_id,
+      };
+    }
+
+    async function writeItems(quoteId, lines) {
+      if (!lines.length) return;
+      const { error } = await sb.from("quote_items").insert(
+        lines.map((l, i) => ({
+          quote_id: quoteId,
+          position: i + 1,
+          description: l.description,
+          quantity: l.quantity,
+          unit_price: l.unit_price,
+        }))
+      );
+      if (error) throw error;
+    }
+
+    function showShare(slug) {
+      $("#share-url").value = publicLink(slug);
+      $("#share-panel").hidden = false;
+    }
+
+    async function save(ready) {
+      clearError();
+      const f = readForm();
+      const lines = cleanLines();
+
+      if (!f.client_name) return showError("Add the client name before saving.");
+      if (!lines.length) return showError("Add at least one line item with a description or price.");
+      if (f.discount_type === "percent" && f.discount_value > 100) {
+        return showError("A percent discount cannot be more than 100.");
+      }
+
+      const t = calcTotals({
+        items: lines,
+        discountType: f.discount_type,
+        discountValue: f.discount_value,
+        taxEnabled: f.tax_enabled,
+        taxPercent: f.tax_percent,
+      });
+
+      const isNewOrDraft = !doc || doc.status === "draft";
+      let status;
+      if (isNewOrDraft) {
+        status = ready ? (type === "invoice" ? "unpaid" : "sent") : "draft";
+      } else {
+        status = doc.status;
+      }
+      const sentAt =
+        status !== "draft" && (!doc || !doc.sent_at) ? new Date().toISOString() : doc?.sent_at ?? null;
+
+      const payload = {
+        title: f.title,
+        client_name: f.client_name,
+        client_company: f.client_company,
+        client_email: f.client_email,
+        client_phone: f.client_phone,
+        client_address: f.client_address,
+        currency: f.currency,
+        issue_date: f.issue_date,
+        due_date: f.due_date,
+        discount_type: f.discount_type,
+        discount_value: f.discount_value,
+        discount_amount: t.discount_amount,
+        tax_enabled: f.tax_enabled,
+        tax_percent: t.tax_percent,
+        tax_amount: t.tax_amount,
+        subtotal: t.subtotal,
+        total: t.total,
+        notes: f.notes,
+        terms: f.terms,
+        payment_instructions: f.payment_instructions,
+        status,
+        sent_at: sentAt,
+      };
+
+      const buttons = [$("#save-draft"), $("#save-ready")];
+      buttons.forEach((b) => (b.disabled = true));
+
+      try {
+        if (!doc) {
+          const number = await nextNumber(user.id, type);
+          const { data, error } = await sb
+            .from("quotes")
+            .insert({ ...businessSnapshot(), ...payload, user_id: user.id, type, number, slug: randomSlug() })
+            .select("id, slug, number")
+            .single();
+          if (error) throw error;
+
+          await writeItems(data.id, lines);
+          doc = { ...payload, id: data.id, slug: data.slug, number: data.number, type };
+          history.replaceState(null, "", `editor.html?id=${data.id}`);
+        } else {
+          const { error } = await sb.from("quotes").update(payload).eq("id", doc.id);
+          if (error) throw error;
+
+          const { error: delError } = await sb.from("quote_items").delete().eq("quote_id", doc.id);
+          if (delError) throw delError;
+          await writeItems(doc.id, lines);
+          doc = { ...doc, ...payload };
+        }
+
+        applyType();
+        toast(ready ? "Saved and ready to share" : "Draft saved");
+        if (doc.status !== "draft") showShare(doc.slug);
+      } catch (err) {
+        if (isFreeLimitError(err)) {
+          showError("You have used all 3 free documents. Upgrade to create more.");
+          openPurchaseModal();
+        } else {
+          showError(err.message);
+        }
+      } finally {
+        buttons.forEach((b) => (b.disabled = false));
+      }
+    }
+
+    async function main() {
+      user = await requireSession();
+      if (!user) return;
+
+      await renderNavbar("dashboard.html");
+      renderFooter();
+
+      profile = await loadProfile(user.id);
+
+      $("#currency").innerHTML = CURRENCIES.map((c) => `<option value="${c}">${c}</option>`).join("");
+
+      if (!profile.business_name) {
+        showError("Tip: add your business details in Settings so they appear on your documents. You can keep editing here.");
+        $("#form-alert").firstElementChild.className = "alert alert-info";
+      }
+
+      if (editId) {
+        const { data, error } = await sb.from("quotes").select("*").eq("id", editId).single();
+        if (error || !data) {
+          showError("This document could not be found.");
+          return;
+        }
+        doc = data;
+        type = doc.type;
+
+        const { data: rows, error: itemsError } = await sb
+          .from("quote_items")
+          .select("*")
+          .eq("quote_id", doc.id)
+          .order("position");
+        if (itemsError) throw itemsError;
+
+        items = rows.length
+          ? rows.map((i) => ({ description: i.description, quantity: num(i.quantity), unit_price: num(i.unit_price) }))
+          : [emptyLine()];
+        fill(doc);
+        applyType();
+        if (doc.status !== "draft") showShare(doc.slug);
+      } else {
+        if (!profile.is_pro && (await countOwnDocuments(user.id)) >= APP.FREE_DOCUMENT_LIMIT) {
+          showError("You have used all 3 free documents. Upgrade to create more.");
+          openPurchaseModal();
+          $("#save-draft").disabled = true;
+          $("#save-ready").disabled = true;
+        }
+        fill(defaults());
+        applyType();
+      }
+
+      renderLines();
+
+      $("#add-line").addEventListener("click", () => {
+        items.push(emptyLine());
+        renderLines();
+      });
+
+      $("#lines").addEventListener("input", (e) => {
+        const el = e.target;
+        if (!el.dataset.k) return;
+        const i = Number(el.dataset.i);
+        items[i][el.dataset.k] = el.dataset.k === "description" ? el.value : num(el.value);
+        refreshLines();
+      });
+
+      $("#lines").addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-remove]");
+        if (!btn) return;
+        items.splice(Number(btn.dataset.remove), 1);
+        if (!items.length) items.push(emptyLine());
+        renderLines();
+      });
+
+      $("#doc-form").addEventListener("input", renderTotals);
+      $("#doc-form").addEventListener("change", (e) => {
+        if (e.target.id === "currency") renderLines();
+        else renderTotals();
+      });
+      $("#doc-form").addEventListener("submit", (e) => e.preventDefault());
+
+      $("#save-draft").addEventListener("click", () => save(false));
+      $("#save-ready").addEventListener("click", () => save(true));
+
+      $("#copy-share").addEventListener("click", async () => {
+        await navigator.clipboard.writeText($("#share-url").value);
+        toast("Link copied");
+      });
+    }
+
+    main();
+  </script>
+</body>
+</html>

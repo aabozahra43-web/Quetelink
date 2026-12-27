@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy Policy · QuoteLink</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app-nav"></div>
+
+  <main class="container-narrow section-tight">
+    <h1>Privacy Policy</h1>
+    <p class="muted small">Last updated: December 27, 2026</p>
+
+    <p>This policy explains what information QuoteLink, operated by AboZahra Tech, collects and how it is used. Contact: <a href="mailto:ahmed@abozahratech.com">ahmed@abozahratech.com</a>.</p>
+
+    <h2 class="mt-6">1. Information we collect</h2>
+    <ul>
+      <li><strong>Account data:</strong> your email address and the password you set (stored by our authentication provider, not in plain text).</li>
+      <li><strong>Business profile:</strong> business name, logo URL, phone, address, tax ID, and default settings you enter.</li>
+      <li><strong>Documents:</strong> quotes, invoices, line items, and client details you create, and reminder history you log.</li>
+      <li><strong>Public activity:</strong> when a client opens a public link, we record the status change (for example, "viewed") and approval or decline responses with the name and note the client enters.</li>
+      <li><strong>Purchase requests:</strong> name, email, business name, and message you send when requesting the Full License.</li>
+    </ul>
+
+    <h2 class="mt-4">2. How we use information</h2>
+    <p>We use this information to run QuoteLink: to sign you in, store and display your documents, show status updates, enforce plan limits, respond to purchase requests, and provide support.</p>
+
+    <h2 class="mt-4">3. Service providers</h2>
+    <p>QuoteLink relies on third-party services to operate: Supabase for authentication, database storage, and security rules; a content delivery network (jsDelivr) to load the Supabase library; and Google Fonts to load the Inter typeface. These providers receive the technical data needed to deliver their service, such as your IP address. We do not sell your personal information.</p>
+
+    <h2 class="mt-4">4. Client information</h2>
+    <p>If you add client names, emails, or addresses to a document, you are responsible for having a lawful basis to store them. The public link shows the document to anyone who has it, so share links only with the intended recipient.</p>
+
+    <h2 class="mt-4">5. Payments</h2>
+    <p>QuoteLink does not process card payments. Any checkout is handled by the payment provider linked from our site. We do not store payment card numbers.</p>
+
+    <h2 class="mt-4">6. Retention and deletion</h2>
+    <p>We keep your data while your account is active. You can delete individual documents from your dashboard. To delete your account and all associated data, email us and we will complete the request.</p>
+
+    <h2 class="mt-4">7. Security</h2>
+    <p>Each account's data is protected by row-level security rules so that only the account owner can read or change it. Public pages can only access documents through their link and a limited set of functions. No system is perfectly secure, so please keep your password private.</p>
+
+    <h2 class="mt-4">8. Your rights</h2>
+    <p>You can ask us to access, correct, export, or delete your personal information by emailing <a href="mailto:ahmed@abozahratech.com">ahmed@abozahratech.com</a>.</p>
+
+    <h2 class="mt-4">9. Changes</h2>
+    <p>We may update this policy. The date at the top shows the latest version.</p>
+  </main>
+
+  <div id="app-footer"></div>
+
+  <script type="module">
+    import { renderNavbar, renderFooter } from "./lib.js";
+    async function main() { await renderNavbar("privacy.html"); renderFooter(); }
+    main();
+  </script>
+</body>
+</html>
