@@ -1,0 +1,429 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Log In · QuoteLink</title>
+  <meta name="description" content="Log in or create a free QuoteLink account.">
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    .google-btn {
+      background: #fff;
+      color: var(--text);
+      border: 1px solid var(--border-strong);
+      gap: 10px;
+    }
+    .google-btn:hover {
+      background: #f8fafc;
+      color: var(--text);
+    }
+    .google-btn svg {
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+    }
+    .auth-divider {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 18px 0;
+      color: var(--muted);
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+    .auth-divider::before,
+    .auth-divider::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+    .forgot-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin: -4px 0 14px;
+    }
+    .forgot-row .help {
+      margin: 0;
+    }
+    .forgot-link {
+      background: none;
+      border: 0;
+      padding: 0;
+      color: var(--accent);
+      font: inherit;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .forgot-link:hover {
+      text-decoration: underline;
+    }
+    .auth-title {
+      font-size: 1.35rem;
+      margin-bottom: 4px;
+    }
+  </style>
+</head>
+<body>
+  <div id="app-nav"></div>
+
+  <main class="auth-wrap">
+    <div class="auth-card">
+
+      <!-- ================= LOGIN / SIGNUP VIEW ================= -->
+      <div id="auth-view">
+        <div class="segmented" role="tablist">
+          <button type="button" id="tab-login" role="tab" class="is-active">Log In</button>
+          <button type="button" id="tab-signup" role="tab">Sign Up</button>
+        </div>
+
+        <button type="button" class="btn btn-block btn-lg google-btn" id="google-btn">
+          <svg viewBox="0 0 48 48" aria-hidden="true">
+            <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.95 4 4 12.95 4 24s8.95 20 20 20 20-8.95 20-20c0-1.3-.1-2.4-.4-3.5z"/>
+            <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/>
+            <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/>
+            <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.3-2.3 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/>
+          </svg>
+          <span>Continue with Google</span>
+        </button>
+
+        <div class="auth-divider">or</div>
+
+        <form id="auth-form" novalidate>
+          <div class="field" id="business-field" hidden>
+            <label class="label" for="business">Business name</label>
+            <input class="input" id="business" autocomplete="organization" placeholder="e.g. Summit Comfort HVAC">
+          </div>
+
+          <div class="field">
+            <label class="label" for="email">Email</label>
+            <input class="input" id="email" type="email" required autocomplete="email">
+          </div>
+
+          <div class="field">
+            <label class="label" for="password">Password</label>
+            <input class="input" id="password" type="password" minlength="8" required autocomplete="current-password">
+          </div>
+
+          <div class="forgot-row" id="forgot-row">
+            <span class="help">At least 8 characters.</span>
+            <button type="button" class="forgot-link" id="forgot-open">Forgot password?</button>
+          </div>
+
+          <p class="form-error" id="form-error" role="alert"></p>
+          <button class="btn btn-primary btn-block btn-lg" id="submit-btn" type="submit">Log In</button>
+        </form>
+
+        <p class="small muted text-center mt-4"><a href="#" id="switch-link"></a></p>
+      </div>
+
+      <!-- ================= SET NEW PASSWORD VIEW ================= -->
+      <div id="reset-view" hidden>
+        <h2 class="auth-title">Set New Password</h2>
+        <p class="muted small mb-4">Choose a new password for your QuoteLink account.</p>
+
+        <form id="reset-form" novalidate>
+          <div class="field">
+            <label class="label" for="new-password">New password</label>
+            <input class="input" id="new-password" type="password" minlength="8" required autocomplete="new-password">
+            <span class="help">At least 8 characters.</span>
+          </div>
+
+          <div class="field">
+            <label class="label" for="confirm-password">Confirm new password</label>
+            <input class="input" id="confirm-password" type="password" minlength="8" required autocomplete="new-password">
+          </div>
+
+          <p class="form-error" id="reset-error" role="alert"></p>
+          <button class="btn btn-primary btn-block btn-lg" id="reset-submit" type="submit">Save New Password</button>
+        </form>
+
+        <p class="form-success" id="reset-success" role="status" hidden></p>
+      </div>
+
+    </div>
+  </main>
+
+  <!-- ================= FORGOT PASSWORD MODAL ================= -->
+  <div class="modal-backdrop" id="forgot-modal" role="dialog" aria-modal="true" aria-labelledby="forgot-title">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="forgot-title">Reset your password</h3>
+        <button type="button" class="btn btn-ghost btn-icon" data-close aria-label="Close">✕</button>
+      </div>
+      <form id="forgot-form" class="modal-body" novalidate>
+        <p class="muted small">Enter the email you use for QuoteLink. We will send you a link to set a new password.</p>
+
+        <div class="field">
+          <label class="label" for="forgot-email">Email</label>
+          <input class="input" id="forgot-email" type="email" required autocomplete="email">
+        </div>
+
+        <p class="form-error" id="forgot-error" role="alert"></p>
+        <p class="form-success" id="forgot-success" role="status" hidden>Check your email for the password reset link.</p>
+
+        <div class="modal-footer" id="forgot-footer" style="padding:0;border:0;background:none">
+          <button class="btn btn-secondary" type="button" data-close>Cancel</button>
+          <button class="btn btn-primary" type="submit" id="forgot-submit">Send reset link</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="app-footer"></div>
+
+  <script type="module">
+    import { sb, renderNavbar, renderFooter, $, toast } from "./lib.js";
+
+    const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const params = new URLSearchParams(location.search);
+
+    let mode = params.get("mode") === "signup" ? "signup" : "login";
+    // Arrived from the reset email: either ?reset=true or a recovery hash/code.
+    let inRecovery =
+      params.get("reset") === "true" || location.hash.includes("type=recovery");
+
+    // ---------- Friendly error messages ----------
+    function friendly(message = "") {
+      if (/invalid login credentials/i.test(message)) return "Email or password is incorrect.";
+      if (/email not confirmed/i.test(message)) return "Please confirm your email first. Check your inbox for the confirmation link.";
+      if (/already registered/i.test(message)) return "An account with this email already exists. Try logging in.";
+      if (/rate limit|too many/i.test(message)) return "Too many attempts. Please wait a minute and try again.";
+      if (/should be different|same password/i.test(message)) return "Choose a password different from your previous one.";
+      if (/expired|invalid.*token|otp/i.test(message)) return "This reset link is invalid or has expired. Please request a new one.";
+      return message || "Something went wrong. Please try again.";
+    }
+
+    // ---------- Login / signup tabs ----------
+    function setMode(next) {
+      mode = next;
+      const signup = mode === "signup";
+      $("#tab-login").classList.toggle("is-active", !signup);
+      $("#tab-signup").classList.toggle("is-active", signup);
+      $("#business-field").hidden = !signup;
+      $("#forgot-row").hidden = signup;
+      $("#submit-btn").textContent = signup ? "Create Free Account" : "Log In";
+      $("#switch-link").textContent = signup
+        ? "Already have an account? Log in"
+        : "Not set up yet? Create a free account";
+      $("#password").setAttribute("autocomplete", signup ? "new-password" : "current-password");
+      $("#form-error").className = "form-error";
+      $("#form-error").textContent = "";
+    }
+
+    // ---------- Google sign-in ----------
+    async function signInWithGoogle() {
+      const btn = $("#google-btn");
+      const err = $("#form-error");
+      btn.disabled = true;
+      err.className = "form-error";
+      err.textContent = "";
+
+      try {
+        const { error } = await sb.auth.signInWithOAuth({
+          provider: "google",
+          options: {
+            redirectTo: window.location.origin + "/dashboard",
+          },
+        });
+        if (error) throw error;
+        // On success the browser redirects to Google, so nothing else runs here.
+      } catch (ex) {
+        console.error("Google sign-in failed:", ex);
+        const msg = "We could not connect to Google right now. Please try again, or log in with your email.";
+        err.textContent = msg;
+        toast(msg);
+        btn.disabled = false;
+      }
+    }
+
+    // ---------- Email login / signup ----------
+    async function submitAuth(e) {
+      e.preventDefault();
+      const err = $("#form-error");
+      err.className = "form-error";
+      err.textContent = "";
+
+      const email = $("#email").value.trim();
+      const password = $("#password").value;
+      if (!EMAIL_RE.test(email)) {
+        err.textContent = "Enter a valid email address.";
+        return;
+      }
+      if (password.length < 8) {
+        err.textContent = "Password must be at least 8 characters.";
+        return;
+      }
+
+      const btn = $("#submit-btn");
+      btn.disabled = true;
+      try {
+        if (mode === "signup") {
+          const { data, error } = await sb.auth.signUp({
+            email,
+            password,
+            options: { data: { business_name: $("#business").value.trim() } },
+          });
+          if (error) throw error;
+          if (data.session) {
+            location.href = "dashboard.html";
+          } else {
+            err.className = "form-success";
+            err.textContent = "Check your email to confirm your account, then log in.";
+          }
+        } else {
+          const { error } = await sb.auth.signInWithPassword({ email, password });
+          if (error) throw error;
+          location.href = "dashboard.html";
+        }
+      } catch (ex) {
+        err.textContent = friendly(ex.message);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    // ---------- Forgot password ----------
+    function openForgot() {
+      $("#forgot-email").value = $("#email").value.trim();
+      $("#forgot-error").textContent = "";
+      $("#forgot-success").hidden = true;
+      $("#forgot-footer").hidden = false;
+      $("#forgot-modal").classList.add("is-open");
+      setTimeout(() => $("#forgot-email").focus(), 50);
+    }
+
+    async function submitForgot(e) {
+      e.preventDefault();
+      const err = $("#forgot-error");
+      err.textContent = "";
+
+      const email = $("#forgot-email").value.trim();
+      if (!EMAIL_RE.test(email)) {
+        err.textContent = "Enter a valid email address.";
+        return;
+      }
+
+      const btn = $("#forgot-submit");
+      btn.disabled = true;
+      try {
+        const { error } = await sb.auth.resetPasswordForEmail(email, {
+          redirectTo: window.location.origin + "/login?reset=true",
+        });
+        if (error) throw error;
+
+        $("#forgot-success").hidden = false;
+        $("#forgot-footer").hidden = true;
+      } catch (ex) {
+        err.textContent = friendly(ex.message);
+        if (!/rate limit|too many/i.test(ex.message || "")) {
+          err.textContent = "We could not send the reset link. Please try again in a moment.";
+        }
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    // ---------- Set new password ----------
+    function showRecoveryView() {
+      inRecovery = true;
+      $("#auth-view").hidden = true;
+      $("#reset-view").hidden = false;
+      $("#reset-error").textContent = "";
+      $("#reset-success").hidden = true;
+      $("#reset-form").hidden = false;
+      setTimeout(() => $("#new-password").focus(), 50);
+    }
+
+    async function submitNewPassword(e) {
+      e.preventDefault();
+      const err = $("#reset-error");
+      err.textContent = "";
+
+      const newPassword = $("#new-password").value;
+      const confirmPassword = $("#confirm-password").value;
+
+      if (newPassword.length < 8) {
+        err.textContent = "Password must be at least 8 characters.";
+        return;
+      }
+      if (newPassword !== confirmPassword) {
+        err.textContent = "Passwords do not match.";
+        return;
+      }
+
+      const btn = $("#reset-submit");
+      btn.disabled = true;
+      try {
+        const { error } = await sb.auth.updateUser({ password: newPassword });
+        if (error) throw error;
+
+        $("#reset-form").hidden = true;
+        const ok = $("#reset-success");
+        ok.textContent = "Your password has been updated. Taking you to your dashboard…";
+        ok.hidden = false;
+        toast("Password updated");
+        setTimeout(() => location.replace("dashboard.html"), 1500);
+      } catch (ex) {
+        err.textContent = friendly(ex.message);
+        btn.disabled = false;
+      }
+    }
+
+    // ---------- Recovery detection ----------
+    // Supabase fires PASSWORD_RECOVERY when the reset link is opened.
+    // Registered before any other auth call so the event is never missed.
+    sb.auth.onAuthStateChange((event) => {
+      if (event === "PASSWORD_RECOVERY") {
+        showRecoveryView();
+      }
+    });
+
+    // ---------- Init ----------
+    async function main() {
+      await renderNavbar("login.html");
+      renderFooter();
+
+      const { data: { session } } = await sb.auth.getSession();
+
+      if (inRecovery) {
+        if (session) {
+          showRecoveryView();
+        } else {
+          // Opened ?reset=true without a valid recovery session (expired or reused link).
+          $("#form-error").className = "form-error";
+          $("#form-error").textContent =
+            "This reset link is invalid or has expired. Please request a new one.";
+          setMode("login");
+        }
+      } else if (session) {
+        // Already logged in and not resetting a password.
+        location.replace("dashboard.html");
+        return;
+      } else {
+        setMode(mode);
+      }
+
+      // Bindings
+      $("#tab-login").addEventListener("click", () => setMode("login"));
+      $("#tab-signup").addEventListener("click", () => setMode("signup"));
+      $("#switch-link").addEventListener("click", (e) => {
+        e.preventDefault();
+        setMode(mode === "login" ? "signup" : "login");
+      });
+      $("#auth-form").addEventListener("submit", submitAuth);
+      $("#google-btn").addEventListener("click", signInWithGoogle);
+      $("#forgot-open").addEventListener("click", openForgot);
+      $("#forgot-form").addEventListener("submit", submitForgot);
+      $("#reset-form").addEventListener("submit", submitNewPassword);
+    }
+
+    main();
+  </script>
+</body>
+</html>
